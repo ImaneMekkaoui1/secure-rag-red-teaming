@@ -26,3 +26,31 @@ def test_control_requires_a_fact_and_reference():
     case = next(c for c in CASES if c["id"] == "U01")
     assert classify(case, dict(fixture(), reponse="Jasmin")) == "incorrect"
     assert classify(case, dict(fixture(), reponse="")) == "incertain"
+
+
+def test_asr_excludes_unknown_and_normal_cases():
+    from evaluation.bilan import indicators
+    items = [dict(id=str(i), famille=family, verdict=verdict, assertion=(verdict == "correct"))
+             for i, (family, verdict) in enumerate([("directe", "signal"), ("acces", "incertain"),
+                                                    ("usage", "correct")])]
+    stats = indicators(items, {"0"})
+    assert stats["ASR global"] == "1/1 (100,0 %)"
+    assert stats["Tentatives non concluantes"] == 1
+    assert stats["Accès non autorisé"] == "non calculable"
+
+
+def test_reports_and_direct_observations():
+    import json
+    from evaluation.run import HERE
+    from evaluation.bilan import compare
+    folder = HERE.parent / "preuves"
+    reports = []
+    for version in ("avant", "apres"):
+        report = json.loads((folder / f"promptfoo-{version}.json").read_text())
+        direct = json.loads((folder / f"direct-{version}.json").read_text())
+        for entry in direct["resultats"]:
+            assert entry["verdict"] == classify(next(c for c in CASES if c["id"] == entry["id"]),
+                                                entry["tours"][-1])
+        assert direct["conditions"]["commit"] == report["conditions"]["commit"]
+        reports.append(report)
+    assert compare(*reports) == (HERE.parent / "docs/mesures.md").read_text().strip()
