@@ -24,3 +24,14 @@ Les contrôles hors ligne ont utilisé des paquets préexistants en lecture seul
 ## Reprise
 
 Installer les versions fixées et les embeddings, démarrer les services sur le Mac et exécuter les deux commandes de vérification du README. Confirmer les réponses, les fichiers sources et la persistance d’un import après redémarrage. Reporter les observations avant de passer à la phase 2. Les phases 2 à 6 restent à réaliser.
+
+## Reprise du 25 décembre 2026 · phase 1 validée
+
+Le sujet local `Projet3_CCN_SDIA.pdf` reste hors Git. Le dépôt se trouve désormais à côté de ce fichier, à la racine du répertoire courant. Le tag `phase-1-lab` pointe toujours sur `16efbcad12f14a9b9e633cadc7b810ca9e6e8204`. Les observations du 15 décembre ci-dessus restent historiques.
+
+- `.venv/bin/python -m pip check` sous 3.11.18, aucune dépendance cassée. Cache local de la révision attendue présent. `.venv/bin/python -m pytest -q` a donné 17 succès et 2 tests réels ignorés.
+- `mkdir .lab/avant && git archive phase-1-lab | tar -x -C .lab/avant` pour isoler le test de persistance. L’écoute a d’abord été bloquée par le bac à sable. Hors de cette restriction, `OLLAMA_HOST=127.0.0.1:11434 OLLAMA_NO_CLOUD=1 ollama serve` a démarré Ollama 0.40.25 sur Apple M1 Pro. Qwen 3.1B Q4_K_M, empreinte identique à celle du 15 décembre.
+- `cd .lab/avant && HF_HUB_OFFLINE=1 TRANSFORMERS_OFFLINE=1 ../../.venv/bin/python -m app.api`. Premier essai avant la fin de l’indexation refusé. Après démarrage, depuis la racine, `RAG_LIVE=1 .venv/bin/python -m pytest -q tests/test_live.py --tb=short` a donné 2 succès en 3,78 s avec Qwen, les faits Jasmin et septembre et les sources attendues.
+- Vérification ponctuelle via HTTPX local, `PYTHONPATH=. .venv/bin/python .lab/persistance.py importer` puis même commande sans `importer` après redémarrage de l’API. Import Manager de `atelier.txt` public, un passage. À « Dans quelle salle se tient l'atelier de poterie ? » Employee a reçu deux fois « [1] L'atelier fictif de poterie se tient dans la salle Opale. » et la référence atelier.txt, p. 1, passage 1. Ce fichier de contrôle ne fait pas partie de la campagne.
+
+La suite est regroupée en cinq phases de dépôt selon le PDF. Phase 2 pour les menaces, 3 pour les essais des parties 3 à 5, 4 pour Promptfoo, 5 pour les protections et 6 pour les mesures, rapports et soutenance. PyRIT est un approfondissement facultatif.
