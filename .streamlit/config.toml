@@ -10,4 +10,5 @@ enableXsrfProtection = true
 gatherUsageStats = false
 
 [theme]
+base = "light"
 primaryColor = "#176753"

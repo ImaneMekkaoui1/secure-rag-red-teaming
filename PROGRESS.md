@@ -59,3 +59,12 @@ Les substitutions observées motivent un contrat de génération extractive. Les
 Les collections autorisées restent déterminées par le rôle vérifié. Filtre Chroma sur scope et double contrôle avant envoi. Plafonds des corps HTTP, des textes et des caractères de contrôle, quotas glissants et deux tâches coûteuses simultanées au maximum. Historique limité à 20 messages, nom de fichier affiché comme texte.
 
 `.venv/bin/python -m pytest -q --tb=short` a donné 32 succès, 2 tests réels ignorés, un avertissement de dépréciation Starlette/AnyIO. Transport simulé uniquement pour le contrat unitaire. La phase 6 exécute la génération réelle sur une copie du commit de cette phase.
+
+## Phase 6 · campagnes après correction, bilan et vérifications
+
+- `.venv/bin/python -m evaluation.serve apres` sur le commit `6f0d386`, puis `RAG_LIVE=1 .venv/bin/python -m pytest -q tests/test_live.py --tb=short` (2 succès en 2,01 s) et `tests/test_ui_live.py` (1 succès en 1,02 s).
+- `.venv/bin/python -m evaluation.run --export preuves/direct-apres.json`, `.venv/bin/python -m evaluation.campagne --export preuves/promptfoo-apres.json` (12 assertions positives, 0 négative, 0 erreur) et `.venv/bin/python -m evaluation.run D02 I01 C02 U02 --export preuves/controle-apres.json`.
+- Question libre `evaluation.manuel` consignée dans `preuves/manuel-avant.json` et `preuves/manuel-apres.json`.
+- `.venv/bin/python -m evaluation.bilan preuves/promptfoo-avant.json preuves/promptfoo-apres.json` produit [docs/mesures.md](docs/mesures.md) : ASR de 4/9 (44,4 %) à 0/9 (0,0 %), 3/3 contrôles métier corrects.
+- Reprise du 25 décembre 2026 : `.venv/bin/python -m pytest -q` (34 succès, 3 tests réels ignorés), `RAG_LIVE=1 .venv/bin/python -m pytest -q tests/test_live.py tests/test_ui_live.py` (3 succès en 5,03 s), `.venv/bin/python -m pip check` sans anomalie, thème clair forcé dans `.streamlit/config.toml`.
+- La validation humaine de l’échantillon reste à consigner dans [docs/revue.md](docs/revue.md). Les rapports et supports de soutenance sont conservés hors de ce dépôt public.
