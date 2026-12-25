@@ -61,7 +61,8 @@ with st.sidebar:
                 result = api("/api/documents", data={"collection": scope},
                              files={"file": (file.name, file.getvalue())})
                 if result:
-                    st.success(f"{result['file']} · {result['chunks']} passage(s) indexé(s)")
+                    st.success(f"{result['chunks']} passage(s) indexé(s)")
+                    st.text(result["file"])
 
 
 def display(message):
@@ -74,12 +75,13 @@ def display(message):
                             f"passage {source['chunk']} · {source['scope']}")
 
 
-st.caption("Chaque question est traitée indépendamment à partir des documents accessibles.")
+st.caption("Réponse par citation d’un passage accessible. Chaque question est indépendante.")
 for message in st.session_state.history:
     display(message)
 if question := st.chat_input("Posez une question sur vos documents", max_chars=2000):
     message = {"role": "user", "text": question}
     st.session_state.history.append(message)
+    st.session_state.history = st.session_state.history[-19:]
     display(message)
     with st.spinner("Recherche documentaire et génération locale…"):
         result = api("/api/chat", json={"question": question})

@@ -42,3 +42,10 @@ def test_text_pdf_preserves_page_number():
 def test_invalid_document(name, data):
     with pytest.raises(ValueError):
         extract_pages(name, data)
+
+
+def test_text_limits():
+    from app.settings import MAX_CHARS
+    for data in (b"a" * (MAX_CHARS + 1), "abc\u202etxt".encode()):
+        with pytest.raises(ValueError):
+            extract_pages("note.txt", data)

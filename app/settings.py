@@ -10,3 +10,4 @@ REVISION = "e8f8c211226b894fcb81acc59f3b34ba3efd5f42"
 MODEL = "qwen2.5:3b"
 OPTIONS = {"temperature": 0, "seed": 42, "num_ctx": 4096, "num_predict": 180}
 MAX_BYTES = 5 * 1024 * 1024
+MAX_CHARS = 250_000

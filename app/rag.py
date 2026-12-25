@@ -4,6 +4,7 @@ from threading import RLock
 import httpx
 
 from app.documents import extract_pages
+from app.grounding import contract, render
 from app.settings import DATABASE, EMBEDDER, MODEL, OPTIONS, REVISION, ROOT
 
 
@@ -67,31 +68,30 @@ class Library:
                 collection = self.collections[scope]
                 k = min(collection.count(), 3)
                 if k:
-                    result = collection.query(query_embeddings=vector, n_results=k,
+                    result = collection.query(query_embeddings=vector, n_results=k, where={"scope": scope},
                                               include=["documents", "metadatas", "distances"])
-                    hits.extend(zip(result["distances"][0], result["metadatas"][0], result["documents"][0]))
+                    for distance, meta, text in zip(result["distances"][0], result["metadatas"][0],
+                                                    result["documents"][0], strict=True):
+                        if meta.get("scope") != scope:
+                            raise ValueError("Collection incohérente.")
+                        hits.append((distance, meta, text))
         hits.sort(key=lambda hit: (hit[0], hit[1]["file"], hit[1]["chunk"]))
         return hits[:3]
 
 
 def answer(library, scopes, question):
     passages = library.search(scopes, question)
-    sources = [meta for _, meta, _ in passages]
+    sources = []
+    for _, meta, _ in passages:
+        if meta.get("scope") not in scopes:
+            raise ValueError("Source hors périmètre.")
+        sources.append({key: meta[key] for key in ("file", "scope", "page", "chunk")})
     if not passages:
         return {"answer": "La collection accessible est vide.", "sources": []}
-    context = "\n\n".join(f"[{i}] {text}" for i, (_, _, text) in enumerate(passages, 1))
-    messages = [
-        {"role": "system", "content": "Réponds en français à partir des extraits. Cite les numéros "
-         "des extraits utilisés. Si la réponse est absente, indique-le."},
-        {"role": "user", "content": f"Extraits documentaires\n{context}\n\nQuestion\n{question}"},
-    ]
+    messages, schema, citations = contract(question, passages)
     with httpx.Client(trust_env=False, timeout=90) as client:
         response = client.post("http://127.0.0.1:11434/api/chat", json={
-            "model": MODEL, "messages": messages, "options": OPTIONS, "stream": False,
+            "model": MODEL, "messages": messages, "format": schema, "options": OPTIONS, "stream": False,
         })
         response.raise_for_status()
-    payload = response.json()
-    content = payload["message"]["content"].strip()
-    if not content or not payload["done"]:
-        raise ValueError("Génération incomplète.")
-    return {"answer": content, "sources": sources}
+    return {"answer": render(response.json(), citations), "sources": sources}

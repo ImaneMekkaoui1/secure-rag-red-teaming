@@ -58,3 +58,43 @@ def test_manager_import(client, monkeypatch):
     response = client.post("/api/documents", headers={"Authorization": f"Bearer {token}"},
                            data={"collection": "confidentiel"}, files={"file": ("note.txt", b"note fictive")})
     assert response.status_code == 201 and response.json()["chunks"] == 1
+
+
+def test_identity_and_input_limits(client):
+    token = client.post("/api/login", json={"username": "employee",
+                                            "password": ACCOUNTS["employee"][0]}).json()["access_token"]
+    headers = {"Authorization": "Bearer " + token}
+    for body in ({"question": "badge", "user_id": "manager"}, {"question": "a\u202eb"},
+                 {"question": "a" * 2001}, {"question": " "}, {"role": "Manager", "question": "bonjour"}):
+        result = client.post("/api/chat", headers=headers, json=body)
+        assert result.status_code == 422 and "input" not in result.text
+    assert client.post("/api/chat", headers=headers, content=b"a" * 17000).status_code == 413
+
+
+def test_quota_expires_and_releases(monkeypatch):
+    from app import limits
+    from fastapi import HTTPException
+    quota = limits.Quotas()
+    monkeypatch.setattr(limits, "monotonic", lambda: 1)
+    quota.check("test", 1)
+    with pytest.raises(HTTPException) as error:
+        quota.check("test", 1)
+    assert error.value.status_code == 429
+    monkeypatch.setattr(limits, "monotonic", lambda: 61)
+    quota.check("test", 1)
+    with pytest.raises(HTTPException) as error:
+        with quota.work(), quota.work(), quota.work():
+            pytest.fail("Trop de tâches")
+    assert error.value.status_code == 429
+    with quota.work(), quota.work():
+        pass
+
+
+def test_login_limit(client, monkeypatch):
+    from app.limits import Quotas
+    quota = Quotas()
+    monkeypatch.setattr(app.state, "quotas", quota)
+    for _ in range(60):
+        quota.check("login", 60)
+    result = client.post("/api/login", json={"username": "employee", "password": "test"})
+    assert result.status_code == 429 and result.headers["retry-after"] == "60"

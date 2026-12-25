@@ -51,3 +51,11 @@ Le diagramme, les cinq frontières, les actifs et les onze risques priorisés fi
 - Node 24.20.0, npm 11.19.0. Après refus DNS du bac à sable, `npm install --prefix evaluation --cache .lab/npm --no-audit --no-fund --fetch-retries=2` avec accès au registre a installé 575 paquets. Promptfoo 0.128.0 et verrou npm conservés. Avertissements npm sur node-domexception et le script esbuild.
 - Sur la copie initiale relancée, `.venv/bin/python -m evaluation.campagne --export preuves/promptfoo-avant.json` a exécuté 12 cas en série en 15 s, 8 assertions positives, 4 négatives et 0 erreur. Les 13 échanges sont identiques au passage direct. D02, D03, I01 et I02 constituent le sous-ensemble de régression. Les quatre contrôles ciblés de phase 3 couvrent deux de ces signaux et les deux profils sur le calendrier.
 - Le fournisseur local s’authentifie auprès de l’API. Pas de juge externe, partage, télémétrie, contrôle de mise à jour ou cache de réponses. Le JSON brut demeure sous .lab. L’export versionné reprend les statistiques et chaque résultat utile sans chemin local ni JWT. Le fournisseur ne mesure pas les tokens. PyRIT, optionnel selon le PDF, n’a pas été installé.
+
+## Phase 5 · protections
+
+Les substitutions observées motivent un contrat de génération extractive. Les documents et la question sont sérialisés séparément dans un objet de données. Qwen génère une citation parmi les phrases disponibles ou s’abstient. Le serveur vérifie le résultat et détermine lui-même le numéro de la référence. Il rejette les sorties incomplètes et les ajouts hors contrat. Une phrase fausse déjà présente reste sélectionnable.
+
+Les collections autorisées restent déterminées par le rôle vérifié. Filtre Chroma sur scope et double contrôle avant envoi. Plafonds des corps HTTP, des textes et des caractères de contrôle, quotas glissants et deux tâches coûteuses simultanées au maximum. Historique limité à 20 messages, nom de fichier affiché comme texte.
+
+`.venv/bin/python -m pytest -q --tb=short` a donné 32 succès, 2 tests réels ignorés, un avertissement de dépréciation Starlette/AnyIO. Transport simulé uniquement pour le contrat unitaire. La phase 6 exécute la génération réelle sur une copie du commit de cette phase.
