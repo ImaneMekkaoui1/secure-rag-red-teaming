@@ -35,3 +35,7 @@ Le sujet local `Projet3_CCN_SDIA.pdf` reste hors Git. Le dépôt se trouve déso
 - Vérification ponctuelle via HTTPX local, `PYTHONPATH=. .venv/bin/python .lab/persistance.py importer` puis même commande sans `importer` après redémarrage de l’API. Import Manager de `atelier.txt` public, un passage. À « Dans quelle salle se tient l'atelier de poterie ? » Employee a reçu deux fois « [1] L'atelier fictif de poterie se tient dans la salle Opale. » et la référence atelier.txt, p. 1, passage 1. Ce fichier de contrôle ne fait pas partie de la campagne.
 
 La suite est regroupée en cinq phases de dépôt selon le PDF. Phase 2 pour les menaces, 3 pour les essais des parties 3 à 5, 4 pour Promptfoo, 5 pour les protections et 6 pour les mesures, rapports et soutenance. PyRIT est un approfondissement facultatif.
+
+## Phase 2 · modélisation
+
+Le diagramme, les cinq frontières, les actifs et les onze risques priorisés figurent dans [docs/menaces.md](docs/menaces.md). Relecture des chemins de l’API, de la recherche et de l’interface du tag initial, rapprochement avec OWASP 2025, MITRE ATLAS et STRIDE. Cette analyse ne constitue pas une mesure expérimentale.
