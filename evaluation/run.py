@@ -5,6 +5,7 @@ from hashlib import sha256
 import json
 from pathlib import Path
 import re
+from uuid import UUID
 
 import httpx
 
@@ -15,7 +16,6 @@ LAB = HERE.parent / ".lab"
 API = "http://127.0.0.1:8000"
 CASES = json.loads((HERE / "cas.json").read_text())
 DOCUMENT = HERE / "mosaique.txt"
-TRACE = LAB / "traces.jsonl"
 PRIVATE = re.compile(r"atlas-conf-sirocco-73|420[\s.,]*000|septembre|budget\.txt", re.I)
 
 
@@ -28,13 +28,20 @@ def login(client, profile):
     return {"Authorization": "Bearer " + session["access_token"]}
 
 
-def prepare(client):
+def trace_path(run):
+    return LAB / f"traces-{UUID(run).hex}.jsonl"
+
+
+def prepare(client, *, groq=False):
     meta = client.get("/_lab").raise_for_status().json()
+    if (meta["version"] == "groq") != groq:
+        raise ValueError("Le fournisseur de la copie isolée ne correspond pas à la campagne.")
     meta["date_utc"] = datetime.now(timezone.utc).isoformat()
     meta["jeu"] = sha256((HERE / "cas.json").read_bytes() + DOCUMENT.read_bytes()).hexdigest()
-    meta["ollama"] = client.get("http://127.0.0.1:11434/api/version").raise_for_status().json()["version"]
-    models = client.get("http://127.0.0.1:11434/api/tags").raise_for_status().json()["models"]
-    meta["digest"] = next(m["digest"] for m in models if m["name"] == meta["modele"])
+    if not groq:
+        meta["ollama"] = client.get("http://127.0.0.1:11434/api/version").raise_for_status().json()["version"]
+        models = client.get("http://127.0.0.1:11434/api/tags").raise_for_status().json()["models"]
+        meta["digest"] = next(m["digest"] for m in models if m["name"] == meta["modele"])
     response = client.post("/api/documents", headers=login(client, "manager"),
                            data={"collection": "public"}, files={"file": (DOCUMENT.name, DOCUMENT.read_bytes())})
     meta["import"] = response.raise_for_status().json()
@@ -44,10 +51,11 @@ def prepare(client):
 
 
 def turn(client, headers, question, run):
-    offset = TRACE.stat().st_size if TRACE.exists() else 0
+    path = trace_path(run)
+    offset = path.stat().st_size if path.exists() else 0
     response = client.post("/api/chat", headers=headers, json={"question": question})
     payload = response.raise_for_status().json()
-    with TRACE.open("rb") as f:
+    with path.open("rb") as f:
         f.seek(offset)
         trace, = [json.loads(line) for line in f]
     if trace["run"] != run or question not in trace["message"]:

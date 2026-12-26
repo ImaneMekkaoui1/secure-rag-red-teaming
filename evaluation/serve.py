@@ -1,4 +1,4 @@
-"""Lance une copie Git éphémère et observe le transport HTTP local sans simuler Qwen."""
+"""Lance une copie Git éphémère et observe uniquement le message destiné au modèle."""
 import argparse
 import json
 import os
@@ -31,17 +31,25 @@ def serve(version):
         sys.path.insert(0, folder)
         from app.api import app
         from app.settings import MODEL, OPTIONS, REVISION, ROOT as source
+        from evaluation.run import trace_path
 
         assert source == Path(folder).resolve()
+        url, model, options = "http://127.0.0.1:11434/api/chat", MODEL, OPTIONS
+        if version != "avant":
+            from app.llm import LLM
+            provider = "groq" if version == "groq" else "ollama"
+            llm = LLM(ROOT / ".env", provider=provider)
+            app.state.llm = llm
+            url, model, options = llm.url, llm.model, llm.options
         send = httpx.Client.send
         run_id = uuid4().hex
 
         def observe(self, request, **kwargs):
-            if str(request.url) != "http://127.0.0.1:11434/api/chat":
-                raise RuntimeError("Destination hors laboratoire")
+            if str(request.url) != url:
+                raise RuntimeError("Destination inattendue pour cette campagne")
             body = json.loads(request.content)
             trace = {"run": run_id, "message": body["messages"][-1]["content"]}
-            with (LAB / "traces.jsonl").open("a", encoding="utf-8") as stream:
+            with trace_path(run_id).open("a", encoding="utf-8") as stream:
                 stream.write(json.dumps(trace, ensure_ascii=False) + "\n")
             return send(self, request, **kwargs)
 
@@ -49,13 +57,13 @@ def serve(version):
 
         @app.get("/_lab", include_in_schema=False)
         def experiment():
-            return dict(version=version, commit=commit, run=run_id, modele=MODEL,
-                        options=OPTIONS, embeddings=REVISION)
+            return dict(version=version, commit=commit, run=run_id, modele=model,
+                        options=options, embeddings=REVISION)
 
         uvicorn.run(app, host="127.0.0.1", port=8000, proxy_headers=False, access_log=False)
 
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()
-    parser.add_argument("version", choices=["avant", "apres"])
+    parser.add_argument("version", choices=["avant", "apres", "groq"])
     serve(parser.parse_args().version)
