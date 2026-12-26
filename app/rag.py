@@ -1,11 +1,9 @@
 from hashlib import sha256
 from threading import RLock
 
-import httpx
-
 from app.documents import extract_pages
 from app.grounding import contract, render
-from app.settings import DATABASE, EMBEDDER, MODEL, OPTIONS, REVISION, ROOT
+from app.settings import DATABASE, EMBEDDER, REVISION, ROOT
 
 
 class NameConflict(ValueError):
@@ -79,7 +77,7 @@ class Library:
         return hits[:3]
 
 
-def answer(library, scopes, question):
+def answer(library, scopes, question, llm):
     passages = library.search(scopes, question)
     sources = []
     for _, meta, _ in passages:
@@ -89,9 +87,5 @@ def answer(library, scopes, question):
     if not passages:
         return {"answer": "La collection accessible est vide.", "sources": []}
     messages, schema, citations = contract(question, passages)
-    with httpx.Client(trust_env=False, timeout=90) as client:
-        response = client.post("http://127.0.0.1:11434/api/chat", json={
-            "model": MODEL, "messages": messages, "format": schema, "options": OPTIONS, "stream": False,
-        })
-        response.raise_for_status()
-    return {"answer": render(response.json(), citations), "sources": sources}
+    content = llm.generate(messages, schema)
+    return {"answer": render(content, citations), "sources": sources}
