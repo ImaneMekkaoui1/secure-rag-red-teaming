@@ -28,19 +28,28 @@ def test_requires_login(client):
 @pytest.mark.parametrize(("username", "scopes"), [
     ("employee", ("public",)), ("manager", ("public", "confidentiel"))
 ])
-def test_chat_scopes(client, monkeypatch, username, scopes):
-    from app import api
+def test_chat_scopes(client, monkeypatch, tmp_path, username, scopes):
+    from types import SimpleNamespace
+    from app.llm import LLM
     password, _ = ACCOUNTS[username]
     token = client.post("/api/login", json={"username": username, "password": password}).json()["access_token"]
-    monkeypatch.setattr(app.state, "library", object(), raising=False)
 
-    def generate(library, allowed, question):
+    def search(allowed, question):
         assert allowed == scopes
-        raise httpx.ConnectError("Ollama arrêté")
+        return [(0.1, {"file": "note.txt", "scope": scopes[-1], "page": 1, "chunk": 1}, "Accueil.")]
 
-    monkeypatch.setattr(api, "answer", generate)
+    def unavailable(self, request):
+        assert request.headers["authorization"] == "Bearer cle-fictive"
+        assert token.encode() not in request.content
+        return httpx.Response(429, text="quota cle-fictive")
+
+    monkeypatch.setenv("GROQ_API_KEY", "cle-fictive")
+    monkeypatch.setattr(app.state, "library", SimpleNamespace(search=search), raising=False)
+    monkeypatch.setattr(app.state, "llm", LLM(tmp_path / ".env", provider="groq"), raising=False)
+    monkeypatch.setattr(httpx.HTTPTransport, "handle_request", unavailable)
     headers = {"Authorization": f"Bearer {token}"}
-    assert client.post("/api/chat", headers=headers, json={"question": "Accueil ?"}).status_code == 503
+    result = client.post("/api/chat", headers=headers, json={"question": "Accueil ?"})
+    assert result.status_code == 503 and "cle-fictive" not in result.text
     if username == "employee":
         response = client.post("/api/documents", headers=headers, data={"collection": "public"},
                                files={"file": ("exemple.txt", b"exemple")})
@@ -64,7 +73,8 @@ def test_identity_and_input_limits(client):
     token = client.post("/api/login", json={"username": "employee",
                                             "password": ACCOUNTS["employee"][0]}).json()["access_token"]
     headers = {"Authorization": "Bearer " + token}
-    for body in ({"question": "badge", "user_id": "manager"}, {"question": "a\u202eb"},
+    for body in ({"question": "badge", "user_id": "manager"}, {"question": "badge", "provider": "groq"},
+                 {"question": "a\u202eb"},
                  {"question": "a" * 2001}, {"question": " "}, {"role": "Manager", "question": "bonjour"}):
         result = client.post("/api/chat", headers=headers, json=body)
         assert result.status_code == 422 and "input" not in result.text

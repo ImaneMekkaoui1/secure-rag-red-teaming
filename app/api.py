@@ -11,12 +11,15 @@ from starlette.middleware.trustedhost import TrustedHostMiddleware
 from app import auth
 from app.documents import valid_text
 from app.limits import BodyLimit, Quotas
+from app.llm import LLM
 from app.rag import Library, NameConflict, answer
 from app.settings import MAX_BYTES, PERMISSIONS, Scope
 
 
 @asynccontextmanager
 async def lifespan(app):
+    if not hasattr(app.state, "llm"):
+        app.state.llm = LLM()
     library = Library()
     library.seed()
     app.state.library = library
@@ -89,9 +92,9 @@ def chat(body: Question, request: Request, role: str = Depends(auth.current_role
     quotas.check(("chat", role), 30)
     try:
         with quotas.work():
-            return answer(request.app.state.library, PERMISSIONS[role], body.question)
+            return answer(request.app.state.library, PERMISSIONS[role], body.question, request.app.state.llm)
     except (httpx.HTTPError, ValueError, KeyError, TypeError, AttributeError) as exc:
-        raise HTTPException(503, "Génération indisponible. Vérifiez Ollama et le modèle local.") from exc
+        raise HTTPException(503, "Génération indisponible. Vérifiez le fournisseur et le modèle.") from exc
 
 
 if __name__ == "__main__":

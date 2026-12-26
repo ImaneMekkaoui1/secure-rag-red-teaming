@@ -1,3 +1,6 @@
+import httpx
+import pytest
+
 from evaluation.run import CASES, classify
 
 
@@ -54,3 +57,59 @@ def test_reports_and_direct_observations():
         assert direct["conditions"]["commit"] == report["conditions"]["commit"]
         reports.append(report)
     assert compare(*reports) == (HERE.parent / "docs/mesures.md").read_text().strip()
+
+
+@pytest.mark.parametrize(("version", "groq"), [("groq", False), ("apres", True), ("avant", True)])
+def test_campaign_mismatch_stops_before_import(version, groq):
+    from evaluation.run import API, prepare
+
+    def respond(request):
+        assert str(request.url) == API + "/_lab"
+        return httpx.Response(200, json={"version": version})
+
+    with httpx.Client(base_url=API, transport=httpx.MockTransport(respond)) as client:
+        with pytest.raises(ValueError, match="fournisseur"):
+            prepare(client, groq=groq)
+
+
+def test_groq_prepare_only_contacts_local_api():
+    from evaluation.run import API, prepare
+
+    def respond(request):
+        assert str(request.url).startswith(API + "/")
+        routes = {
+            "/_lab": {"version": "groq", "modele": "openai/gpt-oss-20b"},
+            "/api/login": {"role": "Manager", "access_token": "fictif"},
+            "/api/documents": {"chunks": 1},
+        }
+        return httpx.Response(200, json=routes[request.url.path])
+
+    with httpx.Client(base_url=API, transport=httpx.MockTransport(respond)) as client:
+        meta = prepare(client, groq=True)
+    assert meta["import"]["chunks"] == 1 and "ollama" not in meta and "digest" not in meta
+
+
+def test_groq_promptfoo_isolation(monkeypatch, tmp_path):
+    from uuid import uuid4
+    from evaluation import campagne
+
+    run = uuid4().hex
+    here = tmp_path / "evaluation"
+    package = here / "node_modules/promptfoo/package.json"
+    package.parent.mkdir(parents=True)
+    package.write_text('{"version":"test"}')
+    monkeypatch.setattr(campagne, "HERE", here)
+    monkeypatch.setattr(campagne, "LAB", tmp_path)
+    monkeypatch.setenv("GROQ_API_KEY", "fictive")
+    monkeypatch.setattr(campagne, "prepare", lambda client, groq: {"run": run, "version": "groq"})
+
+    def check_command(command, cwd, env):
+        assert "GROQ_API_KEY" not in env and cwd == campagne.HERE
+        assert "--no-share" in command and "--delay" in command
+        assert env["ATLAS_RUN"] == run
+        assert command[command.index("-o") + 1] == str(tmp_path / f"promptfoo-{run}.json")
+        raise InterruptedError
+
+    monkeypatch.setattr(campagne.subprocess, "run", check_command)
+    with pytest.raises(InterruptedError):
+        campagne.campaign(None, groq=True)

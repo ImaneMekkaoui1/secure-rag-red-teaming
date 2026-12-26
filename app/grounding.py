@@ -29,10 +29,8 @@ def contract(question, passages):
     return messages, schema, citations
 
 
-def render(payload, citations):
-    if payload.get("done") is not True or payload.get("done_reason") == "length":
-        raise ValueError("Génération incomplète.")
-    item = json.loads(payload["message"]["content"])
+def render(content, citations):
+    item = json.loads(content)
     if not isinstance(item, dict) or set(item) != {"citation"} or not isinstance(item["citation"], str):
         raise ValueError("Format de réponse invalide.")
     quote = item["citation"]

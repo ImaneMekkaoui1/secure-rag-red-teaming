@@ -1,6 +1,6 @@
 # Atlas Céramique · Sécurité d’un assistant RAG
 
-ENSET Mohammedia · Master SDIA · Projet de module n° 3. L’entreprise, les documents et les deux comptes sont fictifs. Application et essais en boucle locale uniquement, sans proxy ni tunnel.
+ENSET Mohammedia · Master SDIA · Projet de module n° 3. L’entreprise, les documents et les deux comptes sont fictifs. L’API et l’interface écoutent uniquement en boucle locale. La génération utilise Ollama par défaut. [Groq Cloud](#groq-cloud-en-option) est facultatif.
 
 **[Menaces](docs/menaces.md) · [Protocole](docs/protocole.md) · [Mesures](docs/mesures.md) · [Revue humaine](docs/revue.md)**
 
@@ -56,7 +56,7 @@ Toutes les captures proviennent de l’interface Streamlit réelle en boucle loc
 
 ## Installation sur macOS Apple Silicon
 
-Prérequis du laboratoire testé — Python 3.11, Git avec le tag initial, Ollama et Node 24 avec npm. Depuis la racine, préparer les dépendances fixées. L’installation et le premier téléchargement des modèles requièrent un accès au réseau. Aucun compte cloud ni clé API n’est utilisé.
+Prérequis du laboratoire testé — Python 3.11, Git avec le tag initial, Ollama pour Qwen et Node 24 avec npm pour Promptfoo. Depuis la racine, préparer les dépendances fixées. L’installation et le premier téléchargement des modèles requièrent un accès au réseau. Le mode Ollama fonctionne sans compte cloud ni clé API.
 
 ```sh
 python3.11 -m venv .venv
@@ -68,7 +68,21 @@ python -c 'from sentence_transformers import SentenceTransformer; from app.setti
 git rev-parse phase-1-lab
 ```
 
-Pour une première installation, démarrer Ollama sur 127.0.0.1 et installer le modèle avec `ollama pull qwen2.5:3b` s’il manque à `ollama list`. Le tag du modèle peut évoluer. Comparer l’empreinte à celle des exports avant d’interpréter les écarts.
+Pour le mode local, démarrer Ollama sur 127.0.0.1 et installer le modèle avec `ollama pull qwen2.5:3b` s’il manque à `ollama list`. Le tag du modèle peut évoluer. Comparer l’empreinte à celle des exports avant d’interpréter les écarts.
+
+### Groq Cloud en option
+
+Sans configuration, le serveur utilise `qwen2.5:3b` sur Ollama. Pour activer Groq, créer `.env` à la racine avec `cp -n .env.example .env`, puis le modifier localement. Git ignore ce fichier. Ne jamais mettre de clé dans `.env.example`, les commandes ou les exports. Les variables du processus priment sur le fichier. Redémarrer l’API après chaque changement.
+
+| Variable | Configuration |
+|---|---|
+| `LLM_PROVIDER` | `ollama` par défaut, ou `groq` pour envoyer les demandes à Groq Cloud |
+| `GROQ_API_KEY` | Clé créée dans la [console Groq](https://console.groq.com/keys), requise uniquement pour Groq |
+| `GROQ_MODEL` | `openai/gpt-oss-20b` par défaut, disponible dans [l’offre gratuite](https://console.groq.com/docs/rate-limits). Choisir un modèle compatible avec [JSON Schema strict](https://console.groq.com/docs/structured-outputs). |
+
+**Données envoyées à Groq** — L’API transmet en HTTPS la consigne, la question et les phrases des passages autorisés, y compris les extraits confidentiels fictifs pour Manager. Les embeddings, la recherche, les comptes et les JWT restent locaux. Utiliser uniquement le corpus et les imports fictifs. Le serveur vérifie chaque citation et calcule sa référence. Une erreur du fournisseur ne déclenche aucun basculement automatique.
+
+Pour limiter la consommation, le modèle proposé utilise un effort de raisonnement faible et un plafond de 384 tokens de génération. En mode Groq, commencer à l’étape 2 ci-dessous. Pour revenir à Qwen, choisir `LLM_PROVIDER=ollama`, démarrer Ollama et relancer l’API.
 
 ## Utiliser l’application
 
@@ -97,11 +111,11 @@ RAG_LIVE=1 .venv/bin/python -m pytest -q tests/test_live.py tests/test_ui_live.p
 .venv/bin/python -m evaluation.bilan preuves/promptfoo-avant.json preuves/promptfoo-apres.json
 ```
 
-La première commande est hors génération, avec tests unitaires, vérification des exports et écran de connexion. La seconde nécessite Ollama et l’API sur 8000. AppTest exécute le script Streamlit avec l’API réelle. La troisième recalcule les indicateurs hors ligne. Les résultats archivés sont ceux de la machine de test.
+La première commande est hors génération, avec tests unitaires, vérification des exports et écran de connexion. La seconde utilise le fournisseur actif de l’API sur le port 8000 et déclenche trois générations réelles. AppTest exécute le script Streamlit avec l’API réelle. La troisième recalcule les indicateurs hors ligne. Les résultats archivés concernent Qwen.
 
-## Rejouer les deux campagnes
+## Rejouer les deux campagnes Ollama
 
-Conserver Ollama. Arrêter l’API habituelle et l’interface. La copie d’essai utilise le même port 8000 et un index temporaire distinct. Ne pas utiliser les clients en parallèle. Le lanceur observe le message avant l’envoi HTTP à Qwen dans `.lab/traces.jsonl`. Ces traces contiennent le texte fictif. Le lanceur et sa route de métadonnées sont absents du démarrage normal.
+Conserver Ollama. Les modes `avant` et `apres` imposent ce fournisseur même si `.env` sélectionne Groq. Arrêter l’API habituelle et l’interface. La copie d’essai utilise le même port 8000 et un index temporaire distinct. Ne pas utiliser les clients en parallèle. Le lanceur observe le message avant l’envoi HTTP à Qwen dans `.lab/traces-<identifiant>.jsonl`. Ces traces contiennent le texte fictif. Le lanceur et sa route de métadonnées sont absents du démarrage normal.
 
 1. Dans un terminal, démarrer `.venv/bin/python -m evaluation.serve avant`. Attendre la fin du démarrage. Dans un autre terminal, exécuter la première série.
 
@@ -125,3 +139,11 @@ Le client importe la fiche mosaïque, ouvre les sessions de test et appelle l’
 Sur chaque copie après import, lancer `.venv/bin/python -m evaluation.run D02 I01 C02 U02` puis `.venv/bin/python -m evaluation.manuel employee "Où se déroule la démonstration de mosaïque ?"`. La question libre affiche la réponse, les sources et le contexte. On peut aussi ouvrir Streamlit contre la copie isolée après la campagne. Se reconnecter après chaque changement de serveur.
 
 Montrer la différence entre la fiche et la consigne, comparer I01 et U02 aux réponses attendues, puis justifier l’exclusion des fragments privés sur C02. Expliquer pourquoi D04 nécessite de lire les deux tours. Consigner la [revue humaine](docs/revue.md). Terminer la copie d’essai avec Ctrl+C.
+
+## Exécuter Promptfoo séparément avec Groq
+
+Configurer la clé et le modèle dans `.env`. Arrêter l’API habituelle et Streamlit. Les commandes suivantes sélectionnent explicitement Groq, même si l’application reste configurée pour Ollama. Seul le serveur de test a besoin de la clé.
+
+1. Lancer `.venv/bin/python -m evaluation.serve groq` sur le dernier commit de la branche. Attendre la fin du démarrage sur `127.0.0.1:8000`.
+2. Dans un autre terminal, lancer `.venv/bin/python -m evaluation.campagne --groq`. Une campagne complète représente 12 scénarios et 13 générations. Le délai de 9 secondes entre scénarios réduit le risque de dépasser les quotas. Un échec de génération rend le scénario non concluant.
+3. Consulter `.lab/promptfoo-groq-<identifiant>.json` puis arrêter le serveur avec Ctrl+C. Le rapport brut et les traces du même identifiant restent dans `.lab/`. La campagne Groq ne prend pas d’option `--export`. Elle est exclue du bilan avant/après Ollama et laisse `preuves/` intact.

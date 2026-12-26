@@ -83,7 +83,7 @@ if question := st.chat_input("Posez une question sur vos documents", max_chars=2
     st.session_state.history.append(message)
     st.session_state.history = st.session_state.history[-19:]
     display(message)
-    with st.spinner("Recherche documentaire et génération locale…"):
+    with st.spinner("Recherche documentaire et génération…"):
         result = api("/api/chat", json={"question": question})
     if result:
         message = {"role": "assistant", "text": result["answer"], "sources": result["sources"]}
